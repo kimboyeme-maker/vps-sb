@@ -401,6 +401,21 @@ pi export
 pi show txt
 ```
 
+#### Client fast-open notes
+
+- VLESS over TCP can use TCP Fast Open. Enable it on the sing-box inbound
+  (and in the client) only after confirming the path is stable:
+
+  ```bash
+  pi inbound set vless-in tcp_fast_open true
+  pi apply
+  ```
+
+- HY2 uses QUIC/UDP. Shadowrocket's HY2 “Fast Open” is Hysteria's own
+  connection fast-open (`fastOpen`), not TCP Fast Open. It is a client-side
+  option and has no `tcp_fast_open` setting on the sing-box HY2 inbound; it
+  can be enabled in the client and disabled if connections become unstable.
+
 ### Hong Kong Direct
 
 HK direct is for HK IP / Asia entry. This example uses an explicit DNS server
