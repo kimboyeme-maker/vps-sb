@@ -452,6 +452,18 @@ pi user add direct netflix
 pi user add direct openai
 pi user add direct transit      # optional: for JP/HK relay back to this US node
 
+# Direct-only node: no upstream relay. Use an explicit DNS server because
+# type=local depends on systemd-resolved D-Bus on some Linux systems.
+# Prefer IPv4 for domain destinations, with automatic IPv6 fallback.
+pi outbound upstream set enabled 0
+pi dns enable
+pi dns server add cloudflare https 1.1.1.1 443 /dns-query
+pi dns final cloudflare
+pi dns strategy prefer_ipv4
+pi dns route-default set server cloudflare
+pi dns route-default set strategy prefer_ipv4
+pi outbound direct set resolver cloudflare prefer_ipv4
+
 pi apply snapshot
 pi doctor quick
 pi export
