@@ -84,7 +84,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 fetch(){
   local src="$1" dst="$2"
-  curl -fsSL --retry 3 "$RAW/$src" -o "$dst" || die "下载失败: $src"
+  curl -fsSL --retry 3 --retry-delay 1 "$RAW/$src" -o "$dst" \
+    || curl -4 -fsSL --retry 3 --retry-delay 1 "$RAW/$src" -o "$dst" \
+    || die "下载失败: $src"
 }
 
 log "准备更新 $SB_ROOT (repo=$REPO ref=$REF)"

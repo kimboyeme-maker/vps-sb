@@ -53,7 +53,11 @@ mkdir -p "$ROOT"/{bin,templates,env,certs,out}
 mkdir -p /etc/sing-box
 ln -sf "$ROOT/out/config.json" /etc/sing-box/config.json
 
-fetch(){ curl -fsSL --retry 3 "$RAW/$1" -o "$2" || die "下载失败: $1"; }
+fetch(){
+  curl -fsSL --retry 3 --retry-delay 1 "$RAW/$1" -o "$2" \
+    || curl -4 -fsSL --retry 3 --retry-delay 1 "$RAW/$1" -o "$2" \
+    || die "下载失败: $1"
+}
 
 for s in "${CORE[@]}"; do
   fetch "bin/$s" "$ROOT/bin/$s"; chmod +x "$ROOT/bin/$s"
