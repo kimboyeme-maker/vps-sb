@@ -25,6 +25,7 @@ CORE=(
   sb-outbound
   # sb-profile
   sb-route
+  sb-service
   sb-show
   sb-tune
   sb-update

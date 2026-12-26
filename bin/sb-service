@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export SB_ROOT="${SB_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
+
+SERVICE_NAME="sb-hy2-range.service"
+UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}"
+APPLY_BIN="$SB_ROOT/bin/sb-apply"
+NFT_TABLE="sb_hy2_range"
+
+log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
+die() { log "FAIL: $*"; exit 1; }
+has() { command -v "$1" >/dev/null 2>&1; }
+need_root() { [[ ${EUID:-$(id -u)} -eq 0 ]] || die "操作 systemd 服务需要 root。"; }
+need_systemd() { has systemctl || die "缺 systemctl（需要 systemd 环境）。"; }
+
+usage() {
+  cat <<U
+usage:
+  sb-service install       安装并启用 ${SERVICE_NAME}（开机自动跑 sb-apply 恢复 HY2 DNAT）
+  sb-service enable        启用并立即运行 ${SERVICE_NAME}
+  sb-service disable       停用并关闭开机自启 ${SERVICE_NAME}
+  sb-service uninstall     停用并删除 ${SERVICE_NAME}（等价 remove）
+  sb-service status        查看 ${SERVICE_NAME} 与 nftables ${NFT_TABLE} 状态
+  sb-service help|-h|--help
+
+说明:
+  - 生成的单元文件: ${UNIT_FILE}
+  - ExecStart 指向 ${APPLY_BIN}，后续修改端口/跳跃范围无需重写 unit
+  - 不启用系统 nftables.service，不影响 UFW 规则
+U
+}
+
+write_unit() {
+  cat > "$UNIT_FILE" <<EOF
+[Unit]
+Description=Restore sing-box HY2 port-hopping nftables DNAT
+After=network-online.target ufw.service sing-box.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=${APPLY_BIN}
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  chmod 644 "$UNIT_FILE"
+}
+
+cmd_install() {
+  need_root
+  need_systemd
+  [[ -x "$APPLY_BIN" ]] || die "找不到可执行脚本: ${APPLY_BIN}"
+
+  write_unit
+  systemctl daemon-reload
+  systemctl enable --now "$SERVICE_NAME"
+  log "OK: 已安装并启用 ${SERVICE_NAME} -> ${APPLY_BIN}"
+}
+
+cmd_enable() {
+  need_root
+  need_systemd
+  [[ -f "$UNIT_FILE" ]] || die "服务未安装（缺少 ${UNIT_FILE}），请先运行: pi service install"
+
+  systemctl enable --now "$SERVICE_NAME"
+  log "OK: 已启用并运行 ${SERVICE_NAME}"
+}
+
+cmd_disable() {
+  need_root
+  need_systemd
+  [[ -f "$UNIT_FILE" ]] || die "服务未安装（缺少 ${UNIT_FILE}）"
+
+  systemctl disable --now "$SERVICE_NAME"
+  log "OK: 已关闭 ${SERVICE_NAME} 开机自启"
+}
+
+cmd_uninstall() {
+  need_root
+  need_systemd
+
+  if [[ -f "$UNIT_FILE" ]]; then
+    systemctl disable --now "$SERVICE_NAME" >/dev/null 2>&1 || true
+    rm -f "$UNIT_FILE"
+    systemctl daemon-reload
+    log "OK: 已删除 ${UNIT_FILE}"
+  else
+    log "INFO: ${UNIT_FILE} 不存在，无需删除"
+  fi
+}
+
+cmd_status() {
+  need_systemd
+  if [[ -f "$UNIT_FILE" ]]; then
+    echo "unit_file: ${UNIT_FILE} (present)"
+    systemctl status --no-pager "$SERVICE_NAME" || true
+  else
+    echo "unit_file: ${UNIT_FILE} (not installed)"
+  fi
+
+  if has nft; then
+    echo ""
+    echo "== nftables inet ${NFT_TABLE} =="
+    nft list table inet "$NFT_TABLE" 2>/dev/null || echo "(absent or permission denied)"
+  fi
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  ""|-h|--help|help)
+    usage
+    exit 0
+    ;;
+  install)
+    cmd_install
+    ;;
+  enable)
+    cmd_enable
+    ;;
+  disable)
+    cmd_disable
+    ;;
+  uninstall|remove)
+    cmd_uninstall
+    ;;
+  status)
+    cmd_status
+    ;;
+  *)
+    die "未知子命令: '${cmd}'（查看帮助: pi service -h）"
+    ;;
+esac

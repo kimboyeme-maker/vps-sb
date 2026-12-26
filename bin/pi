@@ -23,6 +23,7 @@ declare -A ROUTES=(
   [dns]=sb-dns
   [route]=sb-route
   [tune]=sb-tune
+  [service]=sb-service
   [update]=sb-update
 )
 
@@ -46,6 +47,7 @@ usage() {
   dns         服务端出站 DNS 策略（typed server / final / strategy）  (= sb-dns)
   route       自定义分流规则（域名/IP，硬覆盖层，支持 scope）        (= sb-route)
   tune        新机准备与系统调优（依赖/sing-box/sysctl/XanMod）       (= sb-tune)
+  service     HY2 端口跳跃开机持久化 systemd 服务管理                (= sb-service)
   update      从当前仓库更新工具链脚本/模板/install.sh，不改 env/certs/out (= sb-update)
 
   list        列出所有可用子命令
@@ -61,6 +63,7 @@ usage() {
   pi user add direct netflix
   pi outbound add isp1 socks 1.2.3.4 1080 u p
   pi apply
+  pi service install
   pi show txt vless
   pi export vless default
   pi update

@@ -21,6 +21,7 @@ CORE=(
   sb-inbound
   sb-outbound
   sb-route
+  sb-service
   sb-show
   sb-tune
   sb-update
