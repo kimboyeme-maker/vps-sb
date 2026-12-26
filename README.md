@@ -242,6 +242,8 @@ If `env/cert.json` exists or `env/dns.json.domains` is non-empty, `pi apply` all
 
 - `EXTRA_ALLOW` — space-separated `port/tcp|udp` entries that are also added when missing, e.g. `EXTRA_ALLOW="80/tcp 443/tcp"`.
 
+`pi apply` writes HY2 port-hopping DNAT rules (`inet sb_hy2_range`) into kernel nftables in memory; run `pi service install` to persist restoration across reboots.
+
 ### `pi export`
 
 Export subscriptions from compiled `out/config.json`. Run `pi apply` first.
@@ -350,6 +352,18 @@ Reset generated runtime state and managed sing-box config, useful when abandonin
 | --- | --- | --- |
 | `pi clear` | Ask for confirmation, stop sing-box if running, clear runtime state, remove managed sing-box config symlink, and delete HY2 range nft table. | `env/`, `certs/`, `out/`, `backups/`, managed `/etc/sing-box/config.json`, `inet sb_hy2_range` |
 | `pi clear --yes` | Same cleanup without interactive confirmation. | Same as above |
+
+### `pi service`
+
+Manage the `sb-hy2-range.service` systemd oneshot unit that runs `sb-apply` on boot to restore the HY2 port-hopping nftables DNAT table (`inet sb_hy2_range`) without enabling `nftables.service` or touching UFW rules.
+
+| Command | Description | Affects |
+| --- | --- | --- |
+| `pi service install` | Write `/etc/systemd/system/sb-hy2-range.service`, reload systemd, enable and run it now. | `/etc/systemd/system/sb-hy2-range.service`, systemd, nftables |
+| `pi service enable` | Enable boot auto-start and run the installed unit now. | systemd, nftables |
+| `pi service disable` | Disable boot auto-start and stop the unit. | systemd |
+| `pi service uninstall` | Disable, remove `/etc/systemd/system/sb-hy2-range.service`, and reload systemd (`remove` is an alias). | `/etc/systemd/system/sb-hy2-range.service`, systemd |
+| `pi service status` | Show unit file state, `systemctl status`, and `nft list table inet sb_hy2_range`. | Read-only |
 
 ### `pi update`
 
