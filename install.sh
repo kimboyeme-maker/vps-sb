@@ -47,24 +47,53 @@ done
 command -v curl >/dev/null || die "缺 curl"
 
 RAW="https://raw.githubusercontent.com/$REPO/$REF"
+TAR_URL="https://github.com/$REPO/archive/$REF.tar.gz"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
 log "安装到 $ROOT (repo=$REPO ref=$REF)"
 
 mkdir -p "$ROOT"/{bin,templates,env,certs,out}
 mkdir -p /etc/sing-box
 ln -sf "$ROOT/out/config.json" /etc/sing-box/config.json
 
-fetch(){
-  curl -fsSL --retry 3 --retry-delay 1 "$RAW/$1" -o "$2" \
-    || curl -4 -fsSL --retry 3 --retry-delay 1 "$RAW/$1" -o "$2" \
-    || die "下载失败: $1"
+curl_get(){
+  curl -fsSL --retry 3 --retry-delay 1 "$1" -o "$2" \
+    || curl -4 -fsSL --retry 3 --retry-delay 1 "$1" -o "$2"
 }
 
-for s in "${CORE[@]}"; do
-  fetch "bin/$s" "$ROOT/bin/$s"; chmod +x "$ROOT/bin/$s"
-  ln -sf "$ROOT/bin/$s" "/usr/local/bin/$s"
-done
+fetch(){
+  curl_get "$RAW/$1" "$2" || die "下载失败: $1"
+}
 
-fetch "templates/config.json.tpl" "$ROOT/templates/config.json.tpl"
+install_from_tarball(){
+  command -v tar >/dev/null 2>&1 || return 1
+  mkdir -p "$TMP/src"
+  curl_get "$TAR_URL" "$TMP/repo.tar.gz" || return 1
+  tar -xzf "$TMP/repo.tar.gz" -C "$TMP/src" --strip-components=1 || return 1
+
+  for s in "${CORE[@]}"; do
+    [[ -f "$TMP/src/bin/$s" ]] || return 1
+  done
+  [[ -f "$TMP/src/templates/config.json.tpl" ]] || return 1
+
+  for s in "${CORE[@]}"; do
+    install -m 755 "$TMP/src/bin/$s" "$ROOT/bin/$s"
+    ln -sf "$ROOT/bin/$s" "/usr/local/bin/$s"
+  done
+  install -m 644 "$TMP/src/templates/config.json.tpl" "$ROOT/templates/config.json.tpl"
+}
+
+if install_from_tarball; then
+  log "已通过 tar.gz 包下载并解压"
+else
+  log "WARN: tar.gz 下载或解压失败，回退到 raw 逐文件拉取"
+  for s in "${CORE[@]}"; do
+    fetch "bin/$s" "$ROOT/bin/$s"; chmod +x "$ROOT/bin/$s"
+    ln -sf "$ROOT/bin/$s" "/usr/local/bin/$s"
+  done
+  fetch "templates/config.json.tpl" "$ROOT/templates/config.json.tpl"
+fi
 printf 'env/\ncerts/\nout/\nbackups/\n' > "$ROOT/.gitignore"
 
 miss=""

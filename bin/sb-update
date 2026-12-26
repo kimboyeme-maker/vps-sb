@@ -41,7 +41,8 @@ usage:
   sb-update --dry-run
 
 说明:
-  从 GitHub raw 拉取当前工具链脚本、模板和 install.sh，覆盖 bin/、templates/、install.sh。
+  优先从 GitHub 下载当前 ref 的 tar.gz 源码包并自动解压（失败或无 tar 时自动回退到 raw 逐文件拉取），
+  语法检查通过后覆盖 bin/、templates/、install.sh。
   不会改 env/、certs/、out/、backups/。
 U
 }
@@ -79,26 +80,54 @@ if (( DRY_RUN != 1 )); then
 fi
 
 RAW="https://raw.githubusercontent.com/$REPO/$REF"
+TAR_URL="https://github.com/$REPO/archive/$REF.tar.gz"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+curl_get(){
+  local url="$1" dst="$2"
+  curl -fsSL --retry 3 --retry-delay 1 "$url" -o "$dst" \
+    || curl -4 -fsSL --retry 3 --retry-delay 1 "$url" -o "$dst"
+}
+
 fetch(){
   local src="$1" dst="$2"
-  curl -fsSL --retry 3 --retry-delay 1 "$RAW/$src" -o "$dst" \
-    || curl -4 -fsSL --retry 3 --retry-delay 1 "$RAW/$src" -o "$dst" \
-    || die "下载失败: $src"
+  curl_get "$RAW/$src" "$dst" || die "下载失败: $src"
+}
+
+fetch_via_tarball(){
+  has tar || return 1
+  mkdir -p "$TMP/src"
+  curl_get "$TAR_URL" "$TMP/repo.tar.gz" || return 1
+  tar -xzf "$TMP/repo.tar.gz" -C "$TMP/src" --strip-components=1 || return 1
+
+  for s in "${CORE[@]}"; do
+    [[ -f "$TMP/src/bin/$s" ]] || return 1
+    cp "$TMP/src/bin/$s" "$TMP/bin/$s"
+  done
+  [[ -f "$TMP/src/templates/config.json.tpl" ]] || return 1
+  [[ -f "$TMP/src/install.sh" ]] || return 1
+  cp "$TMP/src/templates/config.json.tpl" "$TMP/templates/config.json.tpl"
+  cp "$TMP/src/install.sh" "$TMP/install.sh"
 }
 
 log "准备更新 $SB_ROOT (repo=$REPO ref=$REF)"
 mkdir -p "$TMP/bin" "$TMP/templates"
 
+if fetch_via_tarball; then
+  log "已通过 tar.gz 包下载并解压"
+else
+  log "WARN: tar.gz 下载或解压失败，回退到 raw 逐文件拉取"
+  for s in "${CORE[@]}"; do
+    fetch "bin/$s" "$TMP/bin/$s"
+  done
+  fetch "templates/config.json.tpl" "$TMP/templates/config.json.tpl"
+  fetch "install.sh" "$TMP/install.sh"
+fi
+
 for s in "${CORE[@]}"; do
-  fetch "bin/$s" "$TMP/bin/$s"
   bash -n "$TMP/bin/$s" || die "脚本语法检查失败: bin/$s"
 done
-
-fetch "templates/config.json.tpl" "$TMP/templates/config.json.tpl"
-fetch "install.sh" "$TMP/install.sh"
 bash -n "$TMP/install.sh" || die "脚本语法检查失败: install.sh"
 
 if (( DRY_RUN == 1 )); then
